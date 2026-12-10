@@ -20,8 +20,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
 #refresh{flex:none;height:44px;padding:0 16px;border:0;border-radius:22px;background:#fff;color:var(--blue);font:600 16px/1 inherit;cursor:pointer}
 #refresh:disabled{opacity:.6}
 #refresh:focus-visible{outline:3px solid #ffd54a;outline-offset:2px}
-.boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:16px max(5vw,12px) calc(env(safe-area-inset-bottom) + 16px);max-width:1240px}
-@media(max-width:760px){.boards{grid-template-columns:minmax(0,1fr)}.hub{order:2}}
+.boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:16px;padding:16px max(5vw,12px) calc(env(safe-area-inset-bottom) + 16px);max-width:1240px}
+.col{display:grid;gap:16px}
+@media(max-width:760px){.boards{grid-template-columns:minmax(0,1fr)}.col{order:2}}
 .board{background:var(--panel);border-radius:14px;box-shadow:0 1px 0 var(--rule),0 8px 24px -16px rgba(0,0,0,.35);overflow:hidden}
 .board h2{margin:0;padding:14px 18px 2px;font-size:22px}
 .sub{padding:0 18px 10px;color:var(--mut);font-size:13px;border-bottom:1px solid var(--rule)}
@@ -29,7 +30,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
 .row:last-child{border-bottom:0}
 .t{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .badge{display:inline-grid;place-items:center;height:28px;min-width:38px;padding:0 6px;border-radius:6px;font-weight:700;color:#fff;font-size:15px}
-.l3{background:#3aa13c}.l33{background:#7a4ea3}.l83{background:#9a6a2a}
+.l3{background:#3aa13c}.l33{background:#7a4ea3}.l83{background:#9a6a2a}.l89{background:#5a6b7d}
 .dest{font-weight:600;overflow-wrap:anywhere}.dest small{display:block;font-weight:400;color:var(--mut);font-size:13px}
 .st{font-size:14px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.ok{color:var(--ok)}.late{color:var(--late);font-weight:600}.x{color:var(--red);font-weight:700}
 .row.cx .t,.row.cx .dest{text-decoration:line-through;color:var(--mut)}
@@ -39,23 +40,27 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
 </style></head>
 <body>
 <header class="top">
-  <div><h1>Next 20 minutes</h1><p>Updated <span id="upd">–</span></p></div>
+  <div><h1>Departures</h1><p>Updated <span id="upd">–</span></p></div>
   <button id="refresh" type="button">Refresh</button>
 </header>
 <main class="boards">
-  <section class="board hub"><h2>Hubertus</h2><div class="sub">Tram 3 → Klusplatz · Bus 33 → Hegibachplatz / Tiefenbrunnen · Bus 83 → Milchbuck</div><div id="b-hub"><div class="msg">Loading…</div></div></section>
-  <section class="board"><h2>Siemens</h2><div class="sub">Tram 3 → Klusplatz</div><div id="b-sie"><div class="msg">Loading…</div></div></section>
+  <div class="col">
+    <section class="board"><h2>Hubertus</h2><div class="sub">Next 30 min · Tram 3 → Klusplatz · Bus 33 → Hegibachplatz / Tiefenbrunnen · Bus 83 → Milchbuck</div><div id="b-hub"><div class="msg">Loading…</div></div></section>
+    <section class="board"><h2>Albisrank</h2><div class="sub">Next 3 · Bus 89 → Sihlcity / Strassenverkehrsamt</div><div id="b-alb"><div class="msg">Loading…</div></div></section>
+  </div>
+  <section class="board"><h2>Siemens</h2><div class="sub">Next 3 · Tram 3 → Klusplatz</div><div id="b-sie"><div class="msg">Loading…</div></div></section>
 </main>
 <p class="note">Live data from transport.opendata.ch. Loads when opened, when you come back to the app, and every 30 seconds. Times include live delays where the operator provides them.</p>
 <script>
 {
-const WINDOW_MIN = 20;
+// Each stop shows either everything within `windowMin` minutes or the next `count` departures.
 const STOPS = [
-  { el: 'b-hub', id: '8591203', limit: 40, keep: d =>
+  { el: 'b-hub', id: '8591203', limit: 50, windowMin: 30, keep: d =>
       (d.n === '3' && /Klusplatz/.test(d.to)) ||
       (d.n === '33' && /Hegibachplatz|Tiefenbrunnen/.test(d.to)) ||
       (d.n === '83' && /Milchbuck/.test(d.to)) },
-  { el: 'b-sie', id: '8591363', limit: 20, keep: d => d.n === '3' && /Klusplatz/.test(d.to) }
+  { el: 'b-alb', id: '8591035', limit: 30, count: 3, keep: d => d.n === '89' && /Sihlcity|Strassenverkehrsamt/.test(d.to) },
+  { el: 'b-sie', id: '8591363', limit: 40, count: 3, keep: d => d.n === '3' && /Klusplatz/.test(d.to) }
 ];
 const API = 'https://transport.opendata.ch/v1/stationboard';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -77,19 +82,21 @@ async function loadStop(s) {
 }
 
 function render() {
-  const now = Date.now(), end = now + WINDOW_MIN * 60000;
+  const now = Date.now();
   for (const s of STOPS) {
     const box = document.getElementById(s.el), st = data[s.el];
     if (!st) continue;
     if (st.error) { box.innerHTML = `<div class="msg err">Couldn't load: ${esc(st.error)}. Tap Refresh.</div>`; continue; }
-    const rows = st.list.filter(d => d.exp.getTime() >= now - 30000 && d.sched.getTime() <= end);
+    const upcoming = st.list.filter(d => d.exp.getTime() >= now - 30000);
+    const rows = s.count ? upcoming.slice(0, s.count) : upcoming.filter(d => d.sched.getTime() <= now + s.windowMin * 60000);
     box.innerHTML = rows.length ? rows.map(d => {
       const mins = Math.max(0, Math.round((d.exp - now) / 60000));
+      const rel = mins === 0 ? 'now' : mins < 60 ? 'in ' + mins + ' min' : 'in ' + Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min';
       const status = !d.live ? '<span class="st">Timetable</span>'
         : d.delay > 0 ? `<span class="st late">+${d.delay} min</span>` : '<span class="st ok">On time</span>';
       return `<div class="row"><span class="t">${hm(d.sched)}</span><span class="badge l${esc(d.n)}">${esc(d.n)}</span>`
-        + `<span class="dest">${esc(short(d.to))}<small>${mins === 0 ? 'now' : 'in ' + mins + ' min'}</small></span>${status}</div>`;
-    }).join('') : '<div class="msg">No departures in the next 20 minutes.</div>';
+        + `<span class="dest">${esc(short(d.to))}<small>${rel}</small></span>${status}</div>`;
+    }).join('') : `<div class="msg">${s.count ? 'No upcoming departures found.' : 'No departures in the next ' + s.windowMin + ' minutes.'}</div>`;
   }
 }
 
