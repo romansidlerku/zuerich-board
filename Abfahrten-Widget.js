@@ -39,7 +39,7 @@ async function load() {
 }
 
 const family = config.widgetFamily || "large";
-const maxRows = { small: 5, medium: 5, large: 12, extraLarge: 12 }[family] || 12;
+const maxRows = { small: 6, medium: 7, large: 14, extraLarge: 14 }[family] || 14;
 const showClock = family !== "small";
 const now = Date.now();
 const fmt = new DateFormatter(); fmt.dateFormat = "HH:mm";
@@ -55,7 +55,7 @@ catch (e) { const t = w.addText("Couldn't load departures"); t.font = Font.syste
 
 if (list && !list.length) { const t = w.addText("No departures"); t.font = Font.systemFont(12); t.textColor = mut; }
 if (list) list.forEach((d, i) => {
-  if (i) w.addSpacer(family === "large" ? 5 : 3);
+  if (i) w.addSpacer(family === "large" ? 5 : 2);
   const r = w.addStack(); r.centerAlignContent(); r.spacing = 6;
   const c = d.cancelled ? red : null;
   if (showClock) {
