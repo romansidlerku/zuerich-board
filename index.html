@@ -27,14 +27,15 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
 .board{background:var(--panel);border-radius:14px;box-shadow:0 1px 0 var(--rule),0 8px 24px -16px rgba(0,0,0,.35);overflow:hidden}
 .board h2{margin:0;padding:14px 18px 2px;font-size:22px}
 .sub{padding:0 18px 10px;color:var(--mut);font-size:13px;border-bottom:1px solid var(--rule)}
-.row{display:grid;grid-template-columns:3.6em 2.9em minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--rule)}
+.row{display:grid;grid-template-columns:3.8em 2.9em minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--rule)}
 .row:last-child{border-bottom:0}
-.t{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.t{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.1}.t s{display:block;font-size:13px;font-weight:400;color:var(--mut)}.t.lt{color:var(--late)}
 .badge{display:inline-grid;place-items:center;height:28px;min-width:38px;padding:0 6px;border-radius:6px;font-weight:700;color:#fff;font-size:15px}
 .l3{background:#3aa13c}.l33{background:#7a4ea3}.l83{background:#9a6a2a}.l89{background:#5a6b7d}
 .dest{font-weight:600;overflow-wrap:anywhere}.dest small{display:block;font-weight:400;color:var(--mut);font-size:13px}.dest small.far{color:var(--red);font-weight:700}
 .st{font-size:14px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.ok{color:var(--ok)}.late{color:var(--late);font-weight:600}.x{color:var(--red);font-weight:700}
-.row.cx .t,.row.cx .dest{text-decoration:line-through;color:var(--mut)}
+.row.cx .t,.row.cx .dest{text-decoration:line-through;color:var(--mut)}.row.cx .dest small{text-decoration:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px max(5vw,16px) 0;max-width:1240px;font-size:13px;color:var(--mut)}.legend b{color:var(--ink);font-weight:600}
 .msg{padding:18px;color:var(--mut)}.err{color:var(--red)}
 .note{padding:0 max(5vw,16px) calc(env(safe-area-inset-bottom) + 20px);color:var(--mut);font-size:13px;max-width:1240px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -44,6 +45,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
   <div><h1>G11 Departures</h1><p>Updated <span id="upd">–</span></p></div>
   <button id="refresh" type="button">Refresh</button>
 </header>
+<div class="legend"><span><b>14:42</b> = expected departure, delay already included</span><span><s>14:40</s> = original timetable time</span><span><b>+2 min</b> = how late it is</span><span><b style="color:var(--red)">Cancelled</b> = will not run</span></div>
 <main class="boards">
   <div class="col">
     <section class="board"><h2>Hubertus</h2><div class="sub">Next 30 min · Tram 3 → Klusplatz · Bus 33 → Hegibachplatz / Tiefenbrunnen · Bus 83 → Milchbuck</div><div id="b-hub"><div class="msg">Loading…</div></div></section>
@@ -51,7 +53,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
   </div>
   <section class="board"><h2>Siemens</h2><div class="sub">Next 3 · Tram 3 → Klusplatz</div><div id="b-sie"><div class="msg">Loading…</div></div></section>
 </main>
-<p class="note">Live data from transport.opendata.ch. Loads when opened, when you come back to the app, and every 30 seconds. Times include live delays where the operator provides them.</p>
+<p class="note">Live data from search.ch (falls back to transport.opendata.ch, which hides cancellations, if search.ch is unavailable). Loads when opened, when you come back to the app, and every 30 seconds. Times include live delays where the operator provides them.</p>
 <script>
 {
 // Each stop shows either everything within `windowMin` minutes or the next `count` departures.
@@ -63,23 +65,53 @@ const STOPS = [
   { el: 'b-alb', id: '8591035', limit: 30, count: 3, keep: d => d.n === '89' && /Sihlcity|Strassenverkehrsamt/.test(d.to) },
   { el: 'b-sie', id: '8591363', limit: 40, count: 3, keep: d => d.n === '3' && /Klusplatz/.test(d.to) }
 ];
-const API = 'https://transport.opendata.ch/v1/stationboard';
+const SEARCH = 'https://search.ch/timetable/api/stationboard.json';
+const OPENDATA = 'https://transport.opendata.ch/v1/stationboard';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hm = d => d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' });
 const short = to => to.replace(/^Zürich,\s*/, '');
-let data = {}, busy = false, lastLoad = 0;
+let data = {}, busy = false, lastLoad = 0, source = '';
 
-async function loadStop(s) {
-  const url = `${API}?id=${s.id}&limit=${s.limit}`;
-  const r = await fetch(url, { cache: 'no-store' });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+// "2026-12-10 14:39:00" in Zurich local time -> Date
+function zurichDate(str) {
+  const [d, t] = str.split(' '), [Y, M, D] = d.split('-').map(Number), [h, m, sec] = t.split(':').map(Number);
+  const guess = Date.UTC(Y, M - 1, D, h, m, sec || 0);
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Zurich', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(guess));
+  const g = k => +parts.find(p => p.type === k).value;
+  const asLocal = Date.UTC(g('year'), g('month') - 1, g('day'), g('hour'), g('minute'), g('second'));
+  return new Date(guess - (asLocal - guess));
+}
+
+async function fromSearch(s) {
+  const r = await fetch(`${SEARCH}?stop=${s.id}&limit=${s.limit}&show_delays=1`, { cache: 'no-store' });
+  if (!r.ok) throw new Error('search.ch HTTP ' + r.status);
+  const j = await r.json();
+  if (!Array.isArray(j.connections)) throw new Error('search.ch: no data');
+  return j.connections.map(c => {
+    const sched = zurichDate(c.time), dd = c.dep_delay;
+    const cancelled = dd === 'X';
+    const delay = !cancelled && typeof dd === 'string' && /^[+-]\d+$/.test(dd) ? parseInt(dd, 10) : null;
+    return { n: String(c.line || '').trim(), to: (c.terminal && c.terminal.name) || '', sched,
+             exp: new Date(sched.getTime() + (delay || 0) * 60000), delay, cancelled, live: delay != null || cancelled };
+  });
+}
+
+async function fromOpendata(s) {
+  const r = await fetch(`${OPENDATA}?id=${s.id}&limit=${s.limit}`, { cache: 'no-store' });
+  if (!r.ok) throw new Error('opendata HTTP ' + r.status);
   const j = await r.json();
   return (j.stationboard || []).map(e => {
     const sched = new Date(e.stop.departureTimestamp * 1000);
     const prog = e.stop.prognosis && e.stop.prognosis.departure ? new Date(e.stop.prognosis.departure) : null;
     const delay = typeof e.stop.delay === 'number' ? e.stop.delay : null;
-    return { n: String(e.number || '').trim(), to: e.to || '', sched, exp: prog || new Date(sched.getTime() + (delay || 0) * 60000), delay, live: prog != null || delay != null };
-  }).filter(s.keep);
+    return { n: String(e.number || '').trim(), to: e.to || '', sched, exp: prog || new Date(sched.getTime() + (delay || 0) * 60000),
+             delay, cancelled: false, live: prog != null || delay != null };
+  });
+}
+
+async function loadStop(s) {
+  try { const l = await fromSearch(s); source = 'search.ch'; return l.filter(s.keep); }
+  catch (e) { const l = await fromOpendata(s); source = 'transport.opendata.ch (cancellations not shown)'; return l.filter(s.keep); }
 }
 
 function render() {
@@ -88,16 +120,23 @@ function render() {
     const box = document.getElementById(s.el), st = data[s.el];
     if (!st) continue;
     if (st.error) { box.innerHTML = `<div class="msg err">Couldn't load: ${esc(st.error)}. Tap Refresh.</div>`; continue; }
-    const upcoming = st.list.filter(d => d.exp.getTime() >= now - 30000);
-    const rows = s.count ? upcoming.slice(0, s.count) : upcoming.filter(d => d.sched.getTime() <= now + s.windowMin * 60000);
+    const upcoming = st.list.filter(d => (d.cancelled ? d.sched : d.exp).getTime() >= now - 30000);
+    let rows;
+    if (s.count) { // next `count` running departures, plus any cancelled ones in between
+      rows = []; let running = 0;
+      for (const d of upcoming) { if (running >= s.count) break; rows.push(d); if (!d.cancelled) running++; }
+    } else rows = upcoming.filter(d => d.sched.getTime() <= now + s.windowMin * 60000);
     box.innerHTML = rows.length ? rows.map(d => {
       const mins = Math.max(0, Math.round((d.exp - now) / 60000));
       const far = mins > 60;
-      const rel = mins === 0 ? 'now' : far ? '&gt; 60 min' : 'in ' + mins + ' min';
-      const status = !d.live ? '<span class="st">Timetable</span>'
-        : d.delay > 0 ? `<span class="st late">+${d.delay} min</span>` : '<span class="st ok">On time</span>';
-      return `<div class="row"><span class="t">${hm(d.sched)}</span><span class="badge l${esc(d.n)}">${esc(d.n)}</span>`
-        + `<span class="dest">${esc(short(d.to))}<small${far ? ' class="far"' : ''}>${rel}</small></span>${status}</div>`;
+      const rel = d.cancelled ? 'will not run' : mins === 0 ? 'now' : far ? '&gt; 60 min' : 'in ' + mins + ' min';
+      const late = !d.cancelled && d.delay > 0;
+      const time = late ? `${hm(d.exp)}<s>${hm(d.sched)}</s>` : hm(d.sched);
+      const status = d.cancelled ? '<span class="st x">Cancelled</span>'
+        : !d.live ? '<span class="st">Timetable</span>'
+        : late ? `<span class="st late">+${d.delay} min</span>` : '<span class="st ok">On time</span>';
+      return `<div class="row${d.cancelled ? ' cx' : ''}"><span class="t${late ? ' lt' : ''}">${time}</span><span class="badge l${esc(d.n)}">${esc(d.n)}</span>`
+        + `<span class="dest">${esc(short(d.to))}<small${far && !d.cancelled ? ' class="far"' : ''}>${rel}</small></span>${status}</div>`;
     }).join('') : `<div class="msg">${s.count ? 'No upcoming departures found.' : 'No departures in the next ' + s.windowMin + ' minutes.'}</div>`;
   }
 }
@@ -112,7 +151,7 @@ async function refresh() {
     catch (e) { data[s.el] = { error: e.message || 'network error' }; }
   }));
   lastLoad = Date.now();
-  document.getElementById('upd').textContent = hm(new Date());
+  document.getElementById('upd').textContent = hm(new Date()) + (source ? ' · ' + source : '');
   render();
   btn.disabled = false; btn.textContent = 'Refresh'; busy = false;
 }
