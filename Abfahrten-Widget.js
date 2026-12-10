@@ -41,13 +41,15 @@ async function load() {
 const family = config.widgetFamily || "large";
 const maxRows = { small: 6, medium: 7, large: 14, extraLarge: 14 }[family] || 14;
 const showClock = family !== "small";
+const compact = family === "medium" || family === "small"; // tighter rows so 7 fit in a medium widget
+const FS = compact ? 11 : 13, BADGE_H = compact ? 14 : 17;
 const now = Date.now();
 const fmt = new DateFormatter(); fmt.dateFormat = "HH:mm";
 
 const w = new ListWidget();
 w.backgroundColor = Color.dynamic(new Color("#ffffff"), new Color("#18202a"));
 w.url = WEB_URL;
-w.setPadding(10, 12, 10, 12);
+compact ? w.setPadding(6, 12, 4, 12) : w.setPadding(10, 12, 10, 12);
 
 let list = null;
 try { list = (await load()).filter(d => (d.cancelled ? d.sched : d.exp).getTime() >= now - 30000).slice(0, maxRows); }
@@ -55,23 +57,23 @@ catch (e) { const t = w.addText("Couldn't load departures"); t.font = Font.syste
 
 if (list && !list.length) { const t = w.addText("No departures"); t.font = Font.systemFont(12); t.textColor = mut; }
 if (list) list.forEach((d, i) => {
-  if (i) w.addSpacer(family === "large" ? 5 : 2);
+  if (i) w.addSpacer(compact ? 1 : 5);
   const r = w.addStack(); r.centerAlignContent(); r.spacing = 6;
   const c = d.cancelled ? red : null;
   if (showClock) {
     const ct = r.addText(fmt.string(d.cancelled ? d.sched : d.exp));
-    ct.font = Font.boldMonospacedSystemFont(13); ct.textColor = c || (d.delay > 0 ? late : ink);
+    ct.font = Font.boldMonospacedSystemFont(FS); ct.textColor = c || (d.delay > 0 ? late : ink);
   }
   const b = r.addStack(); b.backgroundColor = c || new Color(COLORS[d.n] || "#5a6b7d");
-  b.cornerRadius = 4; b.size = new Size(28, 17); b.centerAlignContent();
-  const bt = b.addText(d.n); bt.font = Font.boldSystemFont(11); bt.textColor = Color.white();
-  const dt = r.addText(d.to); dt.font = Font.systemFont(12); dt.lineLimit = 1; dt.minimumScaleFactor = 0.7;
+  b.cornerRadius = 4; b.size = new Size(compact ? 24 : 28, BADGE_H); b.centerAlignContent();
+  const bt = b.addText(d.n); bt.font = Font.boldSystemFont(compact ? 10 : 11); bt.textColor = Color.white();
+  const dt = r.addText(d.to); dt.font = Font.systemFont(compact ? 11 : 12); dt.lineLimit = 1; dt.minimumScaleFactor = 0.7;
   dt.textColor = c || ink;
   r.addSpacer();
   const mins = Math.max(0, Math.round((d.exp - now) / 60000));
   const label = d.cancelled ? "cancelled" : mins === 0 ? "now" : mins > 60 ? "> 60′" : `${mins}′`;
   const tt = r.addText(label);
-  tt.font = d.cancelled ? Font.boldSystemFont(10) : Font.boldMonospacedSystemFont(13);
+  tt.font = d.cancelled ? Font.boldSystemFont(10) : Font.boldMonospacedSystemFont(FS);
   tt.textColor = c || (mins > 60 ? red : d.delay > 0 ? late : ink);
 });
 w.addSpacer();
