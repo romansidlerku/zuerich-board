@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Abfahrten">
+<meta name="theme-color" content="#0b5cad">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Hubertus and Siemens departures</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9edf2,#0f1419);--ink:light-dark(#121820,#e8edf2);--mut:light-dark(#5b6673,#93a0ae);--panel:light-dark(#fff,#18202a);--rule:light-dark(#dde3ea,#26313d);--blue:#0b5cad;--red:light-dark(#c62828,#ff6b5e);--ok:light-dark(#1b7a3a,#5fd38a);--late:light-dark(#b86a00,#ffb547)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+.top{background:var(--blue);color:#fff;padding:calc(env(safe-area-inset-top) + 16px) max(5vw,16px) 18px;display:flex;gap:12px;align-items:center;justify-content:space-between}
+.top h1{margin:0;font-size:clamp(22px,5vw,34px);line-height:1.1}
+.top p{margin:4px 0 0;font-size:14px;opacity:.9;font-variant-numeric:tabular-nums}
+#refresh{flex:none;height:44px;padding:0 16px;border:0;border-radius:22px;background:#fff;color:var(--blue);font:600 16px/1 inherit;cursor:pointer}
+#refresh:disabled{opacity:.6}
+#refresh:focus-visible{outline:3px solid #ffd54a;outline-offset:2px}
+.boards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:16px max(5vw,12px) calc(env(safe-area-inset-bottom) + 16px);max-width:1240px}
+@media(max-width:760px){.boards{grid-template-columns:minmax(0,1fr)}.hub{order:2}}
+.board{background:var(--panel);border-radius:14px;box-shadow:0 1px 0 var(--rule),0 8px 24px -16px rgba(0,0,0,.35);overflow:hidden}
+.board h2{margin:0;padding:14px 18px 2px;font-size:22px}
+.sub{padding:0 18px 10px;color:var(--mut);font-size:13px;border-bottom:1px solid var(--rule)}
+.row{display:grid;grid-template-columns:3.6em 2.9em minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--rule)}
+.row:last-child{border-bottom:0}
+.t{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.badge{display:inline-grid;place-items:center;height:28px;min-width:38px;padding:0 6px;border-radius:6px;font-weight:700;color:#fff;font-size:15px}
+.l3{background:#3aa13c}.l33{background:#7a4ea3}.l83{background:#9a6a2a}
+.dest{font-weight:600;overflow-wrap:anywhere}.dest small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.st{font-size:14px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.ok{color:var(--ok)}.late{color:var(--late);font-weight:600}.x{color:var(--red);font-weight:700}
+.row.cx .t,.row.cx .dest{text-decoration:line-through;color:var(--mut)}
+.msg{padding:18px;color:var(--mut)}.err{color:var(--red)}
+.note{padding:0 max(5vw,16px) calc(env(safe-area-inset-bottom) + 20px);color:var(--mut);font-size:13px;max-width:1240px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head>
+<body>
+<header class="top">
+  <div><h1>Next 20 minutes</h1><p>Updated <span id="upd">–</span></p></div>
+  <button id="refresh" type="button">Refresh</button>
+</header>
+<main class="boards">
+  <section class="board hub"><h2>Hubertus</h2><div class="sub">Tram 3 → Klusplatz · Bus 33 → Hegibachplatz / Tiefenbrunnen · Bus 83 → Milchbuck</div><div id="b-hub"><div class="msg">Loading…</div></div></section>
+  <section class="board"><h2>Siemens</h2><div class="sub">Tram 3 → Klusplatz</div><div id="b-sie"><div class="msg">Loading…</div></div></section>
+</main>
+<p class="note">Live data from transport.opendata.ch. Loads when opened, when you come back to the app, and every 30 seconds. Times include live delays where the operator provides them.</p>
+<script>
+{
+const WINDOW_MIN = 20;
+const STOPS = [
+  { el: 'b-hub', id: '8591203', limit: 40, keep: d =>
+      (d.n === '3' && /Klusplatz/.test(d.to)) ||
+      (d.n === '33' && /Hegibachplatz|Tiefenbrunnen/.test(d.to)) ||
+      (d.n === '83' && /Milchbuck/.test(d.to)) },
+  { el: 'b-sie', id: '8591363', limit: 20, keep: d => d.n === '3' && /Klusplatz/.test(d.to) }
+];
+const API = 'https://transport.opendata.ch/v1/stationboard';
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm = d => d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' });
+const short = to => to.replace(/^Zürich,\s*/, '');
+let data = {}, busy = false, lastLoad = 0;
+
+async function loadStop(s) {
+  const url = `${API}?id=${s.id}&limit=${s.limit}`;
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  return (j.stationboard || []).map(e => {
+    const sched = new Date(e.stop.departureTimestamp * 1000);
+    const prog = e.stop.prognosis && e.stop.prognosis.departure ? new Date(e.stop.prognosis.departure) : null;
+    const delay = typeof e.stop.delay === 'number' ? e.stop.delay : null;
+    return { n: String(e.number || '').trim(), to: e.to || '', sched, exp: prog || new Date(sched.getTime() + (delay || 0) * 60000), delay, live: prog != null || delay != null };
+  }).filter(s.keep);
+}
+
+function render() {
+  const now = Date.now(), end = now + WINDOW_MIN * 60000;
+  for (const s of STOPS) {
+    const box = document.getElementById(s.el), st = data[s.el];
+    if (!st) continue;
+    if (st.error) { box.innerHTML = `<div class="msg err">Couldn't load: ${esc(st.error)}. Tap Refresh.</div>`; continue; }
+    const rows = st.list.filter(d => d.exp.getTime() >= now - 30000 && d.sched.getTime() <= end);
+    box.innerHTML = rows.length ? rows.map(d => {
+      const mins = Math.max(0, Math.round((d.exp - now) / 60000));
+      const status = !d.live ? '<span class="st">Timetable</span>'
+        : d.delay > 0 ? `<span class="st late">+${d.delay} min</span>` : '<span class="st ok">On time</span>';
+      return `<div class="row"><span class="t">${hm(d.sched)}</span><span class="badge l${esc(d.n)}">${esc(d.n)}</span>`
+        + `<span class="dest">${esc(short(d.to))}<small>${mins === 0 ? 'now' : 'in ' + mins + ' min'}</small></span>${status}</div>`;
+    }).join('') : '<div class="msg">No departures in the next 20 minutes.</div>';
+  }
+}
+
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  const btn = document.getElementById('refresh');
+  btn.disabled = true; btn.textContent = 'Loading…';
+  await Promise.all(STOPS.map(async s => {
+    try { data[s.el] = { list: await loadStop(s) }; }
+    catch (e) { data[s.el] = { error: e.message || 'network error' }; }
+  }));
+  lastLoad = Date.now();
+  document.getElementById('upd').textContent = hm(new Date());
+  render();
+  btn.disabled = false; btn.textContent = 'Refresh'; busy = false;
+}
+
+document.getElementById('refresh').addEventListener('click', refresh);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
+window.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
+setInterval(() => { if (document.visibilityState === 'visible') (Date.now() - lastLoad > 30000 ? refresh() : render()); }, 10000);
+refresh();
+}
+</script>
+</body></html>
