@@ -5,11 +5,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Abfahrten">
+<meta name="apple-mobile-web-app-title" content="G11 Departures">
 <meta name="theme-color" content="#0b5cad">
+<meta http-equiv="Cache-Control" content="no-cache">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<title>Hubertus and Siemens departures</title>
+<title>G11 Departures</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9edf2,#0f1419);--ink:light-dark(#121820,#e8edf2);--mut:light-dark(#5b6673,#93a0ae);--panel:light-dark(#fff,#18202a);--rule:light-dark(#dde3ea,#26313d);--blue:#0b5cad;--red:light-dark(#c62828,#ff6b5e);--ok:light-dark(#1b7a3a,#5fd38a);--late:light-dark(#b86a00,#ffb547)}
 *{box-sizing:border-box;min-width:0}
@@ -31,7 +32,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
 .t{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 .badge{display:inline-grid;place-items:center;height:28px;min-width:38px;padding:0 6px;border-radius:6px;font-weight:700;color:#fff;font-size:15px}
 .l3{background:#3aa13c}.l33{background:#7a4ea3}.l83{background:#9a6a2a}.l89{background:#5a6b7d}
-.dest{font-weight:600;overflow-wrap:anywhere}.dest small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.dest{font-weight:600;overflow-wrap:anywhere}.dest small{display:block;font-weight:400;color:var(--mut);font-size:13px}.dest small.far{color:var(--red);font-weight:700}
 .st{font-size:14px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.ok{color:var(--ok)}.late{color:var(--late);font-weight:600}.x{color:var(--red);font-weight:700}
 .row.cx .t,.row.cx .dest{text-decoration:line-through;color:var(--mut)}
 .msg{padding:18px;color:var(--mut)}.err{color:var(--red)}
@@ -40,7 +41,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
 </style></head>
 <body>
 <header class="top">
-  <div><h1>Departures</h1><p>Updated <span id="upd">–</span></p></div>
+  <div><h1>G11 Departures</h1><p>Updated <span id="upd">–</span></p></div>
   <button id="refresh" type="button">Refresh</button>
 </header>
 <main class="boards">
@@ -91,11 +92,12 @@ function render() {
     const rows = s.count ? upcoming.slice(0, s.count) : upcoming.filter(d => d.sched.getTime() <= now + s.windowMin * 60000);
     box.innerHTML = rows.length ? rows.map(d => {
       const mins = Math.max(0, Math.round((d.exp - now) / 60000));
-      const rel = mins === 0 ? 'now' : mins < 60 ? 'in ' + mins + ' min' : 'in ' + Math.floor(mins / 60) + ' h ' + (mins % 60) + ' min';
+      const far = mins > 60;
+      const rel = mins === 0 ? 'now' : far ? '&gt; 60 min' : 'in ' + mins + ' min';
       const status = !d.live ? '<span class="st">Timetable</span>'
         : d.delay > 0 ? `<span class="st late">+${d.delay} min</span>` : '<span class="st ok">On time</span>';
       return `<div class="row"><span class="t">${hm(d.sched)}</span><span class="badge l${esc(d.n)}">${esc(d.n)}</span>`
-        + `<span class="dest">${esc(short(d.to))}<small>${rel}</small></span>${status}</div>`;
+        + `<span class="dest">${esc(short(d.to))}<small${far ? ' class="far"' : ''}>${rel}</small></span>${status}</div>`;
     }).join('') : `<div class="msg">${s.count ? 'No upcoming departures found.' : 'No departures in the next ' + s.windowMin + ' minutes.'}</div>`;
   }
 }

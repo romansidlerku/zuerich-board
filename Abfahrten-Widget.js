@@ -55,8 +55,9 @@ for (const s of STOPS) {
     const dt = r.addText(d.to); dt.font = Font.systemFont(12); dt.textColor = ink; dt.lineLimit = 1;
     r.addSpacer();
     const mins = Math.max(0, Math.round((d.exp - now) / 60000));
-    const tt = r.addText(mins === 0 ? "now" : mins < 60 ? `${mins}′` : fmt.string(d.exp)); tt.font = Font.boldMonospacedSystemFont(12);
-    tt.textColor = d.delay > 0 ? Color.orange() : ink;
+    const far = mins > 60;
+    const tt = r.addText(mins === 0 ? "now" : far ? "> 60′" : `${mins}′`); tt.font = Font.boldMonospacedSystemFont(12);
+    tt.textColor = far ? Color.red() : d.delay > 0 ? Color.orange() : ink;
   }
   w.addSpacer(4);
 }
