@@ -1,69 +1,101 @@
-// Scriptable widget: next departures at Zürich Hubertus and Siemens.
-// Install Scriptable (free, App Store), paste this script in, then add a
-// Scriptable widget (medium or large) to the home screen and pick this script.
-// Tapping the widget opens WEB_URL (set it to wherever you host index.html).
+// Our Departures – Scriptable widget for iOS.
+// 1. Install "Scriptable" (free) from the App Store.
+// 2. In Scriptable tap +, paste this whole script, and name it "Our Departures".
+// 3. Long-press the home screen → + → Scriptable → choose the LARGE (or medium) widget.
+// 4. Long-press the new widget → Edit Widget → Script: "Our Departures".
+// Tapping the widget opens the website. iOS decides how often the widget refreshes
+// (usually every 5–15 minutes); the countdowns already include delays.
 
 const WEB_URL = "https://romansidlerku.github.io/zuerich-board/";
-const API = "https://transport.opendata.ch/v1/stationboard";
+const API = "https://search.ch/timetable/api/stationboard.json";
 
-// Each stop shows either everything within `windowMin` minutes or the next `count` departures.
+// Same stops and filters as the website (default view: buses at Hubertus and tram 2 at Stauffacher hidden).
 const STOPS = [
-  { name: "Hubertus", id: "8591203", limit: 50, windowMin: 30, keep: d =>
-      (d.n === "3" && /Klusplatz/.test(d.to)) ||
-      (d.n === "33" && /Hegibachplatz|Tiefenbrunnen/.test(d.to)) ||
-      (d.n === "83" && /Milchbuck/.test(d.to)) },
-  { name: "Albisrank", id: "8591035", limit: 30, count: 3, keep: d => d.n === "89" && /Sihlcity|Strassenverkehrsamt/.test(d.to) },
-  { name: "Siemens", id: "8591363", limit: 40, count: 3, keep: d => d.n === "3" && /Klusplatz/.test(d.to) },
+  { name: "Siemens",     id: "8591363", limit: 40,  keep: d => d.n === "3" && /Klusplatz/.test(d.to) },
+  { name: "Hubertus",    id: "8591203", limit: 50,  keep: d => d.n === "3" && /Klusplatz/.test(d.to) },
+  { name: "Albisrank",   id: "8591035", limit: 30,  keep: d => d.n === "89" && /Sihlcity|Strassenverkehrsamt/.test(d.to) },
+  { name: "Stauffacher", id: "8591381", limit: 120, keep: d => d.n === "3" && /Albisrieden/.test(d.to) },
 ];
-const COLORS = { "3": "#3aa13c", "33": "#7a4ea3", "83": "#9a6a2a", "89": "#5a6b7d" };
+const COLORS = { "2": "#e2001a", "3": "#3aa13c", "33": "#7a4ea3", "83": "#9a6a2a", "89": "#5a6b7d" };
+
+const ink = Color.dynamic(new Color("#121820"), new Color("#e8edf2"));
+const mut = Color.dynamic(new Color("#5b6673"), new Color("#93a0ae"));
+const red = Color.dynamic(new Color("#c62828"), new Color("#ff6b5e"));
+const late = Color.dynamic(new Color("#b86a00"), new Color("#ffb547"));
+
+// "2026-12-10 14:39:00" is Zurich local time; the phone is assumed to be set to the same time zone.
+function parseTime(str) {
+  const [d, t] = str.split(" ");
+  const [Y, M, D] = d.split("-").map(Number), [h, m] = t.split(":").map(Number);
+  return new Date(Y, M - 1, D, h, m);
+}
 
 async function loadStop(s) {
-  const req = new Request(`${API}?id=${s.id}&limit=${s.limit}`);
+  const req = new Request(`${API}?stop=${s.id}&limit=${s.limit}&show_delays=1`);
   req.timeoutInterval = 15;
   const j = await req.loadJSON();
-  return (j.stationboard || []).map(e => {
-    const sched = new Date(e.stop.departureTimestamp * 1000);
-    const prog = e.stop.prognosis && e.stop.prognosis.departure ? new Date(e.stop.prognosis.departure) : null;
-    const delay = typeof e.stop.delay === "number" ? e.stop.delay : 0;
-    return { n: String(e.number || "").trim(), to: (e.to || "").replace(/^Zürich,\s*/, ""),
-             exp: prog || new Date(sched.getTime() + delay * 60000), delay };
+  return (j.connections || []).map(c => {
+    const sched = parseTime(c.time), dd = c.dep_delay;
+    const cancelled = dd === "X";
+    const delay = !cancelled && typeof dd === "string" && /^[+-]\d+$/.test(dd) ? parseInt(dd, 10) : 0;
+    return { n: String(c.line || "").trim(), to: ((c.terminal && c.terminal.name) || "").replace(/^Zürich,\s*/, ""),
+             sched, exp: new Date(sched.getTime() + delay * 60000), delay, cancelled };
   }).filter(s.keep);
 }
 
-const fmt = new DateFormatter(); fmt.dateFormat = "HH:mm";
+const family = config.widgetFamily || "large";
+const rowsPerStop = family === "large" ? 3 : 2;
+const now = Date.now();
+
 const w = new ListWidget();
 w.backgroundColor = Color.dynamic(new Color("#ffffff"), new Color("#18202a"));
 w.url = WEB_URL;
-w.setPadding(10, 12, 10, 12);
-const ink = Color.dynamic(new Color("#121820"), new Color("#e8edf2"));
-const mut = Color.dynamic(new Color("#5b6673"), new Color("#93a0ae"));
+w.setPadding(12, 12, 10, 12);
 
-const now = Date.now();
-const maxRows = config.widgetFamily === "large" ? 5 : 2;
+const head = w.addStack(); head.centerAlignContent();
+const title = head.addText("Our Departures"); title.font = Font.boldSystemFont(14); title.textColor = new Color("#0b5cad");
+head.addSpacer();
+const fmt = new DateFormatter(); fmt.dateFormat = "HH:mm";
+const upd = head.addText(fmt.string(new Date())); upd.font = Font.systemFont(10); upd.textColor = mut;
+w.addSpacer(6);
 
-for (const s of STOPS) {
-  const h = w.addText(s.name); h.font = Font.boldSystemFont(13); h.textColor = ink;
-  let list = [];
-  try { list = (await loadStop(s)).filter(d => d.exp.getTime() >= now - 30000);
-        list = s.count ? list.slice(0, s.count) : list.filter(d => d.exp.getTime() <= now + s.windowMin * 60000); }
-  catch (e) { const t = w.addText("Couldn't load"); t.font = Font.systemFont(11); t.textColor = Color.red(); continue; }
-  if (!list.length) { const t = w.addText(s.count ? "No departures found" : `Nothing in ${s.windowMin} min`); t.font = Font.systemFont(11); t.textColor = mut; }
-  for (const d of list.slice(0, maxRows)) {
-    const r = w.addStack(); r.centerAlignContent(); r.spacing = 6;
-    const b = r.addStack(); b.backgroundColor = new Color(COLORS[d.n] || "#5a6b7d"); b.cornerRadius = 4; b.setPadding(1, 5, 1, 5);
-    const bt = b.addText(d.n); bt.font = Font.boldSystemFont(11); bt.textColor = Color.white();
-    const dt = r.addText(d.to); dt.font = Font.systemFont(12); dt.textColor = ink; dt.lineLimit = 1;
+const results = await Promise.all(STOPS.map(s => loadStop(s).then(l => ({ l }), () => ({ err: true }))));
+
+function addStop(col, s, res) {
+  const h = col.addText(s.name); h.font = Font.boldSystemFont(12); h.textColor = ink;
+  col.addSpacer(2);
+  if (res.err) { const t = col.addText("Couldn't load"); t.font = Font.systemFont(11); t.textColor = red; return; }
+  const list = res.l.filter(d => (d.cancelled ? d.sched : d.exp).getTime() >= now - 30000).slice(0, rowsPerStop);
+  if (!list.length) { const t = col.addText("No departures"); t.font = Font.systemFont(11); t.textColor = mut; return; }
+  for (const d of list) {
+    const r = col.addStack(); r.centerAlignContent(); r.spacing = 5;
+    const b = r.addStack(); b.backgroundColor = d.cancelled ? red : new Color(COLORS[d.n] || "#5a6b7d");
+    b.cornerRadius = 4; b.size = new Size(26, 16); b.centerAlignContent();
+    const bt = b.addText(d.n); bt.font = Font.boldSystemFont(10); bt.textColor = Color.white();
+    const dt = r.addText(d.to); dt.font = Font.systemFont(11); dt.lineLimit = 1; dt.minimumScaleFactor = 0.7;
+    dt.textColor = d.cancelled ? red : ink;
     r.addSpacer();
     const mins = Math.max(0, Math.round((d.exp - now) / 60000));
-    const far = mins > 60;
-    const tt = r.addText(mins === 0 ? "now" : far ? "> 60′" : `${mins}′`); tt.font = Font.boldMonospacedSystemFont(12);
-    tt.textColor = far ? Color.red() : d.delay > 0 ? Color.orange() : ink;
+    const label = d.cancelled ? "cancelled" : mins === 0 ? "now" : mins > 60 ? "> 60′" : `${mins}′`;
+    const tt = r.addText(label);
+    tt.font = d.cancelled ? Font.boldSystemFont(10) : Font.boldMonospacedSystemFont(12);
+    tt.textColor = d.cancelled || mins > 60 ? red : d.delay > 0 ? late : ink;
+    col.addSpacer(2);
   }
-  w.addSpacer(4);
+}
+
+if (family === "small") {
+  const t = w.addText("Please use the medium or large widget size."); t.font = Font.systemFont(12); t.textColor = mut;
+} else {
+  // Two columns: Siemens + Hubertus | Albisrank + Stauffacher
+  const cols = w.addStack(); cols.layoutHorizontally(); cols.spacing = 12;
+  for (const pair of [[0, 1], [2, 3]]) {
+    const col = cols.addStack(); col.layoutVertically();
+    for (const i of pair) { addStop(col, STOPS[i], results[i]); col.addSpacer(6); }
+  }
 }
 w.addSpacer();
-const f = w.addText("Updated " + fmt.string(new Date())); f.font = Font.systemFont(9); f.textColor = mut;
-w.refreshAfterDate = new Date(Date.now() + 60 * 1000); // ask iOS to refresh soon; iOS decides the real timing
+w.refreshAfterDate = new Date(Date.now() + 60 * 1000); // a request only; iOS sets the real timing
 
 if (config.runsInWidget) Script.setWidget(w);
 else await w.presentLarge();
