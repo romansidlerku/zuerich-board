@@ -26,12 +26,17 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
 @media(max-width:760px){.boards{grid-template-columns:minmax(0,1fr)}.col{order:2}}
 .board{background:var(--panel);border-radius:14px;box-shadow:0 1px 0 var(--rule),0 8px 24px -16px rgba(0,0,0,.35);overflow:hidden}
 .board h2{margin:0;padding:14px 18px 10px;font-size:22px;border-bottom:1px solid var(--rule)}
+.hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px 10px 18px;border-bottom:1px solid var(--rule)}.hd h2{padding:0;border:0}
+.tog{flex:none;min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid var(--rule);background:transparent;color:var(--ink);font:600 14px/1 inherit;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.tog[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}.tog:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.tog .badge{height:22px;min-width:30px;font-size:13px}
+.rw{display:grid;grid-template-rows:1fr;transition:grid-template-rows .35s ease,opacity .35s ease}.rw>div{overflow:hidden;min-height:0}
+.rw.off{grid-template-rows:0fr;opacity:0}.rw+.rw .row{border-top:1px solid var(--rule)}
 .sub{padding:0 18px 10px;color:var(--mut);font-size:13px;border-bottom:1px solid var(--rule)}
-.row{display:grid;grid-template-columns:3.8em 2.9em minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--rule)}
-.row:last-child{border-bottom:0}
+.row{display:grid;grid-template-columns:3.8em 2.9em minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 18px}
 .t{font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.1}.t s{display:block;font-size:13px;font-weight:400;color:var(--mut)}.t.lt{color:var(--late)}
 .badge{display:inline-grid;place-items:center;height:28px;min-width:38px;padding:0 6px;border-radius:6px;font-weight:700;color:#fff;font-size:15px}
-.l3{background:#3aa13c}.l33{background:#7a4ea3}.l83{background:#9a6a2a}.l89{background:#5a6b7d}
+.l2{background:#e2001a}.l3{background:#3aa13c}.l33{background:#7a4ea3}.l83{background:#9a6a2a}.l89{background:#5a6b7d}
 .dest{font-weight:600;overflow-wrap:anywhere}.dest small{display:block;font-weight:400;color:var(--mut);font-size:13px}.dest small.far{color:var(--red);font-weight:700}
 .st{font-size:14px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.ok{color:var(--ok)}.late{color:var(--late);font-weight:600}.x{color:var(--red);font-weight:700}
 .row.cx,.row.cx .dest small{color:var(--red)}.row.cx .t,.row.cx .dest{text-decoration:line-through}.row.cx .dest small{text-decoration:none}.row.cx .badge{background:var(--red)}
@@ -47,8 +52,9 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
 </header>
 <main class="boards">
   <div class="col">
-    <section class="board"><h2>Hubertus</h2><div id="b-hub"><div class="msg">Loading…</div></div></section>
+    <section class="board"><div class="hd"><h2>Hubertus</h2><button class="tog" id="tog-hub" type="button" aria-pressed="false" aria-controls="b-hub">Buses <span class="badge l33">33</span><span class="badge l83">83</span></button></div><div id="b-hub"><div class="msg">Loading…</div></div></section>
     <section class="board"><h2>Albisrank</h2><div id="b-alb"><div class="msg">Loading…</div></div></section>
+    <section class="board"><h2>Stauffacher</h2><div id="b-stf"><div class="msg">Loading…</div></div></section>
   </div>
   <section class="board"><h2>Siemens</h2><div id="b-sie"><div class="msg">Loading…</div></div></section>
 </main>
@@ -59,8 +65,11 @@ const STOPS = [
   { el: 'b-hub', id: '8591203', limit: 50, windowMin: 30, keep: d =>
       (d.n === '3' && /Klusplatz/.test(d.to)) ||
       (d.n === '33' && /Hegibachplatz|Tiefenbrunnen/.test(d.to)) ||
-      (d.n === '83' && /Milchbuck/.test(d.to)) },
+      (d.n === '83' && /Milchbuck/.test(d.to)),
+    optional: d => d.n !== '3', toggle: 'tog-hub' },
   { el: 'b-alb', id: '8591035', limit: 30, count: 3, keep: d => d.n === '89' && /Sihlcity|Strassenverkehrsamt/.test(d.to) },
+  { el: 'b-stf', id: '8591381', limit: 120, windowMin: 30, keep: d =>
+      (d.n === '3' && /Albisrieden/.test(d.to)) || (d.n === '2' && /Geissweid/.test(d.to)) },
   { el: 'b-sie', id: '8591363', limit: 40, count: 3, keep: d => d.n === '3' && /Klusplatz/.test(d.to) }
 ];
 const SEARCH = 'https://search.ch/timetable/api/stationboard.json';
@@ -68,6 +77,7 @@ const OPENDATA = 'https://transport.opendata.ch/v1/stationboard';
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hm = d => d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Zurich' });
 const short = to => to.replace(/^Zürich,\s*/, '');
+const shown = {}; // toggle id -> optional rows visible (always starts hidden)
 let data = {}, busy = false, lastLoad = 0, source = '';
 
 // "2026-12-10 14:39:00" in Zurich local time -> Date
@@ -133,9 +143,12 @@ function render() {
       const status = d.cancelled ? '<span class="st x">Cancelled</span>'
         : !d.live ? '<span class="st">Timetable</span>'
         : late ? `<span class="st late">+${d.delay} min</span>` : '<span class="st ok">On time</span>';
-      return `<div class="row${d.cancelled ? ' cx' : ''}"><span class="t${late ? ' lt' : ''}">${time}</span><span class="badge l${esc(d.n)}">${esc(d.n)}</span>`
-        + `<span class="dest">${esc(short(d.to))}<small${far && !d.cancelled ? ' class="far"' : ''}>${rel}</small></span>${status}</div>`;
-    }).join('') : `<div class="msg">${s.count ? 'No upcoming departures found.' : 'No departures in the next ' + s.windowMin + ' minutes.'}</div>`;
+      const opt = s.optional && s.optional(d);
+      return `<div class="rw${opt ? ' opt' : ''}${opt && !shown[s.toggle] ? ' off' : ''}"${opt && !shown[s.toggle] ? ' aria-hidden="true"' : ''}><div><div class="row${d.cancelled ? ' cx' : ''}"><span class="t${late ? ' lt' : ''}">${time}</span><span class="badge l${esc(d.n)}">${esc(d.n)}</span>`
+        + `<span class="dest">${esc(short(d.to))}<small${far && !d.cancelled ? ' class="far"' : ''}>${rel}</small></span>${status}</div></div></div>`;
+    }).join('') + (s.optional && !rows.some(d => !s.optional(d))
+        ? `<div class="rw alt${shown[s.toggle] ? ' off' : ''}"><div><div class="msg">No tram 3 in the next ${s.windowMin} minutes.</div></div></div>` : '')
+      : `<div class="msg">${s.count ? 'No upcoming departures found.' : 'No departures in the next ' + s.windowMin + ' minutes.'}</div>`;
   }
 }
 
@@ -155,6 +168,15 @@ async function refresh() {
 }
 
 document.getElementById('refresh').addEventListener('click', refresh);
+for (const s of STOPS) if (s.toggle) {
+  const btn = document.getElementById(s.toggle);
+  btn.addEventListener('click', () => {
+    shown[s.toggle] = !shown[s.toggle];
+    btn.setAttribute('aria-pressed', String(!!shown[s.toggle]));
+    for (const r of document.querySelectorAll(`#${s.el} .rw.opt`)) { r.classList.toggle('off', !shown[s.toggle]); r.toggleAttribute('aria-hidden', !shown[s.toggle]); }
+    for (const r of document.querySelectorAll(`#${s.el} .rw.alt`)) r.classList.toggle('off', !!shown[s.toggle]);
+  });
+}
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
 window.addEventListener('pageshow', e => { if (e.persisted) refresh(); });
 setInterval(() => { if (document.visibilityState === 'visible') (Date.now() - lastLoad > 30000 ? refresh() : render()); }, 10000);
