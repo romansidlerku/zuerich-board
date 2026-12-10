@@ -5,12 +5,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="G11 Departures">
+<meta name="apple-mobile-web-app-title" content="Our Departures">
 <meta name="theme-color" content="#0b5cad">
 <meta http-equiv="Cache-Control" content="no-cache">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<title>G11 Departures</title>
+<title>Our Departures</title>
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#e9edf2,#0f1419);--ink:light-dark(#121820,#e8edf2);--mut:light-dark(#5b6673,#93a0ae);--panel:light-dark(#fff,#18202a);--rule:light-dark(#dde3ea,#26313d);--blue:#0b5cad;--red:light-dark(#c62828,#ff6b5e);--ok:light-dark(#1b7a3a,#5fd38a);--late:light-dark(#b86a00,#ffb547)}
 *{box-sizing:border-box;min-width:0}
@@ -47,14 +47,14 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
 </style></head>
 <body>
 <header class="top">
-  <div><h1>G11 Departures</h1><p>Updated <span id="upd">–</span></p></div>
+  <div><h1>Our Departures</h1><p>Updated <span id="upd">–</span></p></div>
   <button id="refresh" type="button">Refresh</button>
 </header>
 <main class="boards">
   <div class="col">
     <section class="board"><div class="hd"><h2>Hubertus</h2><button class="tog" id="tog-hub" type="button" aria-pressed="false" aria-controls="b-hub">Buses <span class="badge l33">33</span><span class="badge l83">83</span></button></div><div id="b-hub"><div class="msg">Loading…</div></div></section>
     <section class="board"><h2>Albisrank</h2><div id="b-alb"><div class="msg">Loading…</div></div></section>
-    <section class="board"><h2>Stauffacher</h2><div id="b-stf"><div class="msg">Loading…</div></div></section>
+    <section class="board"><div class="hd"><h2>Stauffacher</h2><button class="tog" id="tog-stf" type="button" aria-pressed="false" aria-controls="b-stf">Tram <span class="badge l2">2</span></button></div><div id="b-stf"><div class="msg">Loading…</div></div></section>
   </div>
   <section class="board"><h2>Siemens</h2><div id="b-sie"><div class="msg">Loading…</div></div></section>
 </main>
@@ -69,7 +69,8 @@ const STOPS = [
     optional: d => d.n !== '3', toggle: 'tog-hub' },
   { el: 'b-alb', id: '8591035', limit: 30, count: 3, keep: d => d.n === '89' && /Sihlcity|Strassenverkehrsamt/.test(d.to) },
   { el: 'b-stf', id: '8591381', limit: 120, windowMin: 30, keep: d =>
-      (d.n === '3' && /Albisrieden/.test(d.to)) || (d.n === '2' && /Geissweid/.test(d.to)) },
+      (d.n === '3' && /Albisrieden/.test(d.to)) || (d.n === '2' && /Geissweid/.test(d.to)),
+    optional: d => d.n === '2', toggle: 'tog-stf' },
   { el: 'b-sie', id: '8591363', limit: 40, count: 3, keep: d => d.n === '3' && /Klusplatz/.test(d.to) }
 ];
 const SEARCH = 'https://search.ch/timetable/api/stationboard.json';
@@ -162,7 +163,7 @@ async function refresh() {
     catch (e) { data[s.el] = { error: e.message || 'network error' }; }
   }));
   lastLoad = Date.now();
-  document.getElementById('upd').textContent = hm(new Date()) + (source ? ' · ' + source : '');
+  document.getElementById('upd').textContent = hm(new Date());
   render();
   btn.disabled = false; btn.textContent = 'Refresh'; busy = false;
 }
