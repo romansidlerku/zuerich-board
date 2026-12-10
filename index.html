@@ -25,7 +25,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
 .col{display:grid;gap:16px}
 @media(max-width:760px){.boards{grid-template-columns:minmax(0,1fr)}.col{order:2}}
 .board{background:var(--panel);border-radius:14px;box-shadow:0 1px 0 var(--rule),0 8px 24px -16px rgba(0,0,0,.35);overflow:hidden}
-.board h2{margin:0;padding:14px 18px 2px;font-size:22px}
+.board h2{margin:0;padding:14px 18px 10px;font-size:22px;border-bottom:1px solid var(--rule)}
 .sub{padding:0 18px 10px;color:var(--mut);font-size:13px;border-bottom:1px solid var(--rule)}
 .row{display:grid;grid-template-columns:3.8em 2.9em minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 18px;border-bottom:1px solid var(--rule)}
 .row:last-child{border-bottom:0}
@@ -34,7 +34,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
 .l3{background:#3aa13c}.l33{background:#7a4ea3}.l83{background:#9a6a2a}.l89{background:#5a6b7d}
 .dest{font-weight:600;overflow-wrap:anywhere}.dest small{display:block;font-weight:400;color:var(--mut);font-size:13px}.dest small.far{color:var(--red);font-weight:700}
 .st{font-size:14px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}.ok{color:var(--ok)}.late{color:var(--late);font-weight:600}.x{color:var(--red);font-weight:700}
-.row.cx .t,.row.cx .dest{text-decoration:line-through;color:var(--mut)}.row.cx .dest small{text-decoration:none}
+.row.cx,.row.cx .dest small{color:var(--red)}.row.cx .t,.row.cx .dest{text-decoration:line-through}.row.cx .dest small{text-decoration:none}.row.cx .badge{background:var(--red)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 18px;padding:12px max(5vw,16px) 0;max-width:1240px;font-size:13px;color:var(--mut)}.legend b{color:var(--ink);font-weight:600}
 .msg{padding:18px;color:var(--mut)}.err{color:var(--red)}
 .note{padding:0 max(5vw,16px) calc(env(safe-area-inset-bottom) + 20px);color:var(--mut);font-size:13px;max-width:1240px}
@@ -45,15 +45,13 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system
   <div><h1>G11 Departures</h1><p>Updated <span id="upd">–</span></p></div>
   <button id="refresh" type="button">Refresh</button>
 </header>
-<div class="legend"><span><b>14:42</b> = expected departure, delay already included</span><span><s>14:40</s> = original timetable time</span><span><b>+2 min</b> = how late it is</span><span><b style="color:var(--red)">Cancelled</b> = will not run</span></div>
 <main class="boards">
   <div class="col">
-    <section class="board"><h2>Hubertus</h2><div class="sub">Next 30 min · Tram 3 → Klusplatz · Bus 33 → Hegibachplatz / Tiefenbrunnen · Bus 83 → Milchbuck</div><div id="b-hub"><div class="msg">Loading…</div></div></section>
-    <section class="board"><h2>Albisrank</h2><div class="sub">Next 3 · Bus 89 → Sihlcity / Strassenverkehrsamt</div><div id="b-alb"><div class="msg">Loading…</div></div></section>
+    <section class="board"><h2>Hubertus</h2><div id="b-hub"><div class="msg">Loading…</div></div></section>
+    <section class="board"><h2>Albisrank</h2><div id="b-alb"><div class="msg">Loading…</div></div></section>
   </div>
-  <section class="board"><h2>Siemens</h2><div class="sub">Next 3 · Tram 3 → Klusplatz</div><div id="b-sie"><div class="msg">Loading…</div></div></section>
+  <section class="board"><h2>Siemens</h2><div id="b-sie"><div class="msg">Loading…</div></div></section>
 </main>
-<p class="note">Live data from search.ch (falls back to transport.opendata.ch, which hides cancellations, if search.ch is unavailable). Loads when opened, when you come back to the app, and every 30 seconds. Times include live delays where the operator provides them.</p>
 <script>
 {
 // Each stop shows either everything within `windowMin` minutes or the next `count` departures.
